@@ -1,0 +1,1763 @@
+GPU 및 LLM 서빙 인프라 구축과 최적화 (VOL.3) — 교재에 나오는 터미널 명령 모음
+============================================================
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores
+
+Name                                             NumberOfCores
+----                                             -------------
+Intel(R) Core(TM) i7-12700H   @ 2.30GHz                     14
+
+PS C:\Users\user> Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory
+
+TotalPhysicalMemory
+-------------------
+        34078318592
+
+PS C:\Users\user> Get-CimInstance Win32_VideoController | Select-Object Name, AdapterRAM
+
+Name                             AdapterRAM
+----                             ----------
+NVIDIA GeForce RTX 4060 Laptop   8589934592
+Intel(R) Iris(R) Xe Graphics     1073741824
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch01/02_memory/load_model.py
+Loading model weights ...
+Traceback (most recent call last):
+  File "D:\ai_infra\ch01\02_memory\load_model.py", line 12, in <module>
+    model = model.to("cuda")
+torch.cuda.OutOfMemoryError: CUDA out of memory.
+Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 8.00 GiB
+of which 412.50 MiB is free. Of the allocated memory 6.88 GiB is
+allocated by PyTorch, and 254.00 MiB is reserved but unallocated.
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi topo -m
+
+        GPU0    GPU1    GPU2    GPU3    CPU Affinity    NUMA Affinity
+GPU0     X      NV12    NV12    NV12    0-31            0
+GPU1    NV12     X      NV12    NV12    0-31            0
+GPU2    NV12    NV12     X      NV12    32-63           1
+GPU3    NV12    NV12    NV12     X      32-63           1
+
+Legend:
+  X    = Self
+  NV#  = Connection through # NVLink links
+  PIX  = Connection through PCIe switch
+  SYS  = Connection through PCIe and CPU interconnect
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> Get-CimInstance Win32_VideoController |
+>>   Select-Object Name, DriverVersion, DriverDate
+
+Name                           DriverVersion   DriverDate
+----                           -------------   ----------
+NVIDIA GeForce RTX 4060 Laptop 32.0.15.6094    2024-11-14 ...
+Intel(R) Iris(R) Xe Graphics   31.0.101.5186   2024-06-03 ...
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi --version
+
+NVIDIA-SMI version  : 560.94
+NVML version        : 560.94
+DRIVER version      : 560.94
+CUDA Version        : 12.6
+
+[터미널(명령 프롬프트)]
+user@gpu-server:~$ ubuntu-drivers devices
+== /sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0 ==
+modalias : pci:v000010DEd00002204sv...
+vendor   : NVIDIA Corporation
+model    : GA102 [GeForce RTX 3090]
+driver   : nvidia-driver-560 - distro non-free recommended
+driver   : nvidia-driver-550 - distro non-free
+
+user@gpu-server:~$ sudo apt install -y nvidia-driver-560
+Reading package lists... Done
+The following NEW packages will be installed:
+  nvidia-driver-560 nvidia-dkms-560 nvidia-kernel-common-560 ...
+0 upgraded, 42 newly installed, 0 to remove.
+
+user@gpu-server:~$ sudo reboot
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi
+Mon Dec 02 14:21:08 2026
++-----------------------------------------------------------------------+
+| NVIDIA-SMI 560.94        Driver Version: 560.94      CUDA Version: 12.6|
+|-----------------------------------------+----------------------------+
+| GPU  Name              TCC/WDDM | Bus-Id        Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp  Perf  Pwr:Usage/Cap  |         Memory-Usage | GPU-Util  Compute M. |
+|=========================================+============================|
+|   0  NVIDIA GeForce RTX 4060   WDDM | 00000000:01:00.0  On |         N/A |
+| N/A   45C    P8      5W /   80W |   1842MiB /   8188MiB |      3%  Default |
++-----------------------------------------+----------------------------+
+
++-----------------------------------------------------------------------+
+| Processes:                                                            |
+|  GPU   GI   CI        PID   Type   Process name            GPU Memory |
+|        ID   ID                                             Usage      |
+|=======================================================================|
+|    0   N/A  N/A      4312    C+G   ...\chrome.exe             N/A      |
+|    0   N/A  N/A      9876    C+G   ...\Code.exe               N/A      |
++-----------------------------------------------------------------------+
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi -q -d MEMORY
+
+==============NVSMI LOG==============
+
+Timestamp                           : Mon Dec 02 14:25:30 2026
+Driver Version                      : 560.94
+CUDA Version                        : 12.6
+
+Attached GPUs                       : 1
+GPU 00000000:01:00.0
+    FB Memory Usage
+        Total                       : 8188 MiB
+        Reserved                    : 213 MiB
+        Used                        : 1842 MiB
+        Free                        : 6133 MiB
+    BAR1 Memory Usage
+        Total                       : 8192 MiB
+        Used                        : 11 MiB
+        Free                        : 8181 MiB
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi -q -d TEMPERATURE,POWER
+
+GPU 00000000:01:00.0
+    Temperature
+        GPU Current Temp            : 71 C
+        GPU Shutdown Temp           : 98 C
+        GPU Slowdown Temp           : 95 C
+        GPU Max Operating Temp      : 87 C
+        Memory Current Temp         : N/A
+    GPU Power Readings
+        Power Draw                  : 62.31 W
+        Current Power Limit         : 80.00 W
+        Default Power Limit         : 80.00 W
+        Min Power Limit             : 40.00 W
+        Max Power Limit             : 80.00 W
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi -i 0 -pl 60
+Power limit for GPU 00000000:01:00.0 was set to 60.00 W
+from 80.00 W.
+All done.
+
+PS C:\Users\user> nvidia-smi --query-gpu=power.limit --format=csv
+power.limit [W]
+60.00 W
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi dmon -s pucm
+# gpu   pwr gtemp mtemp    sm   mem   enc   dec  mclk  pclk
+# Idx     W     C     C     %     %     %     %   MHz   MHz
+    0     6    44     -     0     0     0     0   405   210
+    0     7    44     -     0     0     0     0   405   210
+    0    58    52     -    97    41     0     0  8001  2205
+    0    74    61     -    99    44     0     0  8001  2190
+    0    78    68     -    99    45     0     0  8001  2115
+    0    79    73     -    98    45     0     0  8001  1980
+    0    79    76     -    97    45     0     0  8001  1890
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvidia-smi --query-gpu=index,name,temperature.gpu,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits
+0, NVIDIA GeForce RTX 4060 Laptop GPU, 45, 3, 1842, 8188
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch01/03_monitor/gpu_status.py
+[GPU 0] NVIDIA GeForce RTX 4060 Laptop GPU
+  온도      : 45 C
+  사용률    : 3 %
+  메모리    : 1842 / 8188 MiB (22.5 %)
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python -m venv .venv
+
+PS D:\ai_infra> .\.venv\Scripts\Activate.ps1
+
+(.venv) PS D:\ai_infra> pip install torch --index-url https://download.pytorch.org/whl/cu126
+Looking in indexes: https://download.pytorch.org/whl/cu126
+Collecting torch
+  Downloading torch-2.6.0+cu126-cp313-cp313-win_amd64.whl (2.4 GB)
+     |████████████████████████████████| 2.4 GB 18.2 MB/s
+Installing collected packages: torch
+Successfully installed torch-2.6.0+cu126
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> nvcc --version
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2024 NVIDIA Corporation
+Built on Tue_Oct_29_23:50:19_Pacific_Daylight_Time_2024
+Cuda compilation tools, release 12.6, V12.6.85
+Build cuda_12.6.r12.6/compiler.35059454_0
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch01/04_cuda/check_cuda.py
+
+==============================================
+기본 정보
+==============================================
+PyTorch 버전   : 2.6.0+cu126
+CUDA 사용 가능 : True
+빌드된 CUDA    : 12.6
+cuDNN 버전     : 90501
+GPU 개수       : 1
+
+==============================================
+장치 정보
+==============================================
+[GPU 0] NVIDIA GeForce RTX 4060 Laptop GPU
+  연산 능력 : 8.9
+  SM 개수   : 24
+  전체 VRAM : 8.0 GB
+
+==============================================
+동작 시험
+==============================================
+사용할 장치 : cuda
+결과 모양   : (1000, 1000)
+결과 합     : -1243.8759765625
+계산이 정상적으로 끝났습니다.
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python -c "import torch; print(torch.backends.cudnn.version())"
+90501
+
+(.venv) PS D:\ai_infra> python -c "import torch; print(torch.backends.cudnn.is_available())"
+True
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> pip freeze > requirements.txt
+
+(.venv) PS D:\ai_infra> type requirements.txt
+filelock==3.16.1
+fsspec==2024.10.0
+jinja2==3.1.4
+networkx==3.4.2
+numpy==2.2.0
+sympy==1.13.1
+torch==2.6.0+cu126
+typing_extensions==4.12.2
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch01/05_design/vram_calc.py
+모델 가중치   :   14.9 GB
+KV 캐시       :   15.3 GB
+권장 VRAM     :   38.9 GB
+
+RTX 4090 24GB    → 2장 필요
+L40S 48GB        → 1장 필요
+A100 40GB        → 1장 필요
+A100 80GB        → 1장 필요
+H100 80GB        → 1장 필요
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch01/05_design/multi_gpu.py
+확인된 GPU 번호 : [0, 1]
+
+[GPU 0] 계산 완료, 결과 모양 (2048, 2048)
+[GPU 0] 사용   1.2 GB / 전체  24.0 GB
+[GPU 1] 계산 완료, 결과 모양 (2048, 2048)
+[GPU 1] 사용   1.1 GB / 전체  24.0 GB
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch01/05_design/disk_speed.py
+512 MB 파일로 시험합니다 ...
+쓰기 속도 :  1842.6 MB/s
+읽기 속도 :  3271.4 MB/s
+16GB 모델 적재 예상 시간 : 5.0 초
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch02\01_pytorch\check_torch.py
+파이썬 버전      : 3.13.1
+PyTorch 버전     : 2.5.1+cu124
+빌드된 CUDA 버전 : 12.4
+GPU 사용 가능    : True
+GPU 이름         : NVIDIA GeForce RTX 4090
+
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch02\01_pytorch\tensor_ops.py
+a            shape=(2, 2)   dtype=torch.float32  device=cpu
+정수형       shape=(2, 3)   dtype=torch.int64    device=cpu
+float 변환   shape=(2, 3)   dtype=torch.float32  device=cpu
+
+a * c =  tensor([[ 10.,  40.], [ 90., 160.]])
+a @ c =  tensor([[ 70., 100.], [150., 220.]])
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\01_pytorch> python device_util.py
+목표 디바이스: cuda:0 (NVIDIA GeForce RTX 4090, 메모리 23.6GB)
+원본 cpu / 옮긴 뒤 cuda:0
+CPU 행렬곱 20회 : 1.842초
+GPU 행렬곱 20회 : 0.031초
+GPU가 약 59.4배 빠르다.
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\01_pytorch> python gpu_memory.py
+디바이스 : cuda:0 (NVIDIA GeForce RTX 4090, 메모리 23.6GB)
+
+① 시작 시점            사용     0.0MB  확보     0.0MB  최고     0.0MB
+② Tensor 100개 생성    사용   400.0MB  확보   420.0MB  최고   400.0MB
+③ 절반 삭제            사용   200.0MB  확보   420.0MB  최고   400.0MB
+④ 전부 삭제            사용     0.0MB  확보   420.0MB  최고   400.0MB
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch02\02_inference\mode_check.py
+train 1회차: [[0.0, 1.2114, 0.0, -0.4703]]
+train 2회차: [[1.3382, 0.0, 0.0, -0.4703]]
+eval  1회차: [[0.6691, 0.6057, 0.1544, -0.2351]]
+eval  2회차: [[0.6691, 0.6057, 0.1544, -0.2351]]
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> cd ch02\02_inference
+(.venv) PS D:\ai_infra\ch02\02_inference> python model_def.py
+  epoch  20  loss 0.6213
+  epoch  40  loss 0.3108
+  epoch  60  loss 0.1974
+[저장] weights.pth  5.8 KB
+[저장] ckpt.pth  11.9 KB
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\02_inference> python loader.py
+디바이스    : cuda:0
+학습 모드   : False
+파라미터 수 : 453
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\02_inference> python batch_infer.py
+디바이스 cuda:0 / 전체 2000건
+    배치   호출 횟수   걸린 시간     초당 처리
+     1       2,000      0.412초      4,854건
+     8         250      0.054초     37,037건
+    32          63      0.016초    125,000건
+   128          16      0.006초    333,333건
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\02_inference> python predict.py
+디바이스 cuda:0 / 라벨 ['정상', '과열', '진동', '누유', '소음']
+모델 출력 모양 : (3, 5)
+[1번 설비] 진동 (확신도 84.3%)
+    [{"label": "진동", "score": 0.8434}, {"label": "누유", "score": 0.0773}, ...]
+[2번 설비] 정상 (확신도 64.1%)
+    [{"label": "정상", "score": 0.6412}, {"label": "과열", "score": 0.2255}, ...]
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> cd ch02\03_vision
+(.venv) PS D:\ai_infra\ch02\03_vision> python load_cnn.py
+Downloading: "https://download.pytorch.org/models/resnet18-f37072fd.pth"
+100%|██████████████████████████████| 44.7M/44.7M [00:03<00:00, 13.1MB/s]
+디바이스    : cuda:0
+파라미터 수 : 11,689,512개 (약 45MB)
+라벨 개수   : 1000가지 / 예시 ['tench', 'goldfish', 'great white shark']
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\03_vision> python load_detector.py
+디바이스 cuda:0 / 찾을 수 있는 종류 91가지
+  [0번 사진] {'boxes': (3, 4), 'labels': (3,), 'scores': (3,)}
+  [1번 사진] {'boxes': (0, 4), 'labels': (0,), 'scores': (0,)}
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\03_vision> python preprocess.py
+② 크기 맞추기 : (640, 480) -> (224, 224)
+  ③ ToTensor     shape=(3, 224, 224)      범위  0.000 ~  1.000  평균  0.414
+  ④ Normalize    shape=(3, 224, 224)      범위 -2.118 ~  2.640  평균 -0.079
+  배치 차원 추가  shape=(1, 3, 224, 224)   범위 -2.118 ~  2.640  평균 -0.079
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\03_vision> python classify.py
+배치 모양 (8, 3, 224, 224) / 디바이스 cuda:0
+전처리    96.4 ms   추론     7.2 ms
+첫 번째 사진의 상위 5개:
+  window shade            0.1842 #######
+  envelope                0.0913 ###
+  book jacket             0.0671 ##
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\03_vision> python detect.py
+디바이스 cuda:0 / 찾은 물체 3개
+  [1] person       0.94  xyxy=[112.4, 86.2, 268.7, 392.1]
+  [2] dog          0.88  xyxy=[301.5, 214.0, 498.3, 396.6]
+  [3] bicycle      0.61  xyxy=[18.2, 240.7, 196.4, 408.9]
+[저장] detected.json
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> cd ch02\04_memory
+(.venv) PS D:\ai_infra\ch02\04_memory> python mem_report.py
+① 시작                 사용      0.0MB  확보      0.0MB  최고      0.0MB  남음 22.84GB
+② 16MB Tensor 생성     사용     16.0MB  확보     20.0MB  최고     16.0MB  남음 22.33GB
+③ 행렬 곱셈 수행       사용     32.0MB  확보     40.0MB  최고     32.0MB  남음 22.31GB
+④ 변수 삭제            사용      0.0MB  확보     40.0MB  최고     32.0MB  남음 22.31GB
+⑤ 캐시 반환            사용      0.0MB  확보      0.0MB  최고     32.0MB  남음 22.84GB
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\04_memory> python big_batch.py
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 6.25 GiB.
+GPU 0 has a total capacity of 23.99 GiB of which 1.82 GiB is free.
+Of the allocated memory 19.44 GiB is allocated by PyTorch,
+and 1.31 GiB is reserved by PyTorch but unallocated.
+If reserved but unallocated memory is large try setting
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\04_memory> python leak_demo.py
+디바이스 cuda:0 / 50회 반복
+모델만 올린 상태        사용     64.0MB  확보     84.0MB  최고     64.0MB  남음 22.28GB
+나쁜 예 (50건 보관)     사용    129.0MB  확보    170.0MB  최고    129.5MB  남음 22.16GB
+좋은 예 (50건 보관)     사용     64.0MB  확보    170.0MB  최고     66.0MB  남음 22.16GB
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\04_memory> python find_batch.py
+디바이스 cuda:0 / 안전 한도 18253MB
+    배치     최고 메모리      초당 처리      판정
+     1        89.2MB         2,841건     안전
+     8        90.6MB        21,480건     안전
+    32        95.4MB        71,382건     안전
+   128       114.6MB       141,330건     안전
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\04_memory> python infer_mode.py
+디바이스 cuda:0 / 배치 64 / 30회 평균
+방식                     최고 메모리       1회 시간
+기본                        403.6MB       1.284ms
+no_grad                     271.4MB       1.052ms
+inference_mode              268.9MB       0.981ms
+메모리 33.4% 절약
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\04_memory> python release_model.py
+디바이스 cuda:0
+① 아무것도 없음         사용      0.0MB  확보      0.0MB  최고      0.0MB  남음 22.84GB
+② 작은 모델 (96MB)      사용     96.2MB  확보    116.0MB  최고     96.2MB  남음 22.27GB
+③ 큰 모델 추가 (352MB)  사용    448.3MB  확보    470.0MB  최고    448.3MB  남음 21.93GB
+④ 작은 모델 해제        사용    352.1MB  확보    354.0MB  최고    448.3MB  남음 22.03GB
+⑤ 큰 모델 해제          사용      0.0MB  확보      0.0MB  최고    448.3MB  남음 22.84GB
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> cd ch02\05_artifact
+(.venv) PS D:\ai_infra\ch02\05_artifact> python save_model.py
+  a_state_dict.pth       22.3 KB
+  b_whole_model.pth      24.8 KB
+  c_scripted.pt          27.6 KB
+① 결과가 원본과 같은가 : True
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\05_artifact> python fix_state_dict.py
+원본 열쇠 : ['module.backbone.0.weight', 'module.backbone.0.bias']
+[실패] Error(s) in loading state_dict for TinyNet:
+[성공] 고친 열쇠 : ['backbone.0.weight', 'backbone.0.bias']
+채워지지 않은 열쇠 : ['head.weight', 'head.bias']
+원본 : {'keys': 6, 'params': 5636, 'mb': 0.022, 'dtypes': ['torch.float32']}
+half : {'keys': 6, 'params': 5636, 'mb': 0.011, 'dtypes': ['torch.float16']}
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\05_artifact> python safe_load.py
+[적재] a_state_dict.pth  지문 4f2c9b81d3a7e506...
+[적재] d_multi_gpu.pth  지문 a81e0c4762bd93f1...
+  [안내] 접두사 'module.' 를 떼어 냈다.
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\05_artifact> python store_cli.py publish v1.0.0 "최초 배포"
+[등록] model_store\tinynet\v1.0.0
+  지문 7c31ae09f5b2d48a... / 0.022 MB
+
+(.venv) PS D:\ai_infra\ch02\05_artifact> python store_cli.py publish v1.1.0 "재학습"
+[등록] model_store\tinynet\v1.1.0
+  지문 b4f8201ce7a3961d... / 0.022 MB
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra\ch02\05_artifact> python store_cli.py switch v1.1.0
+[전환] v1.0.0 -> v1.1.0
+(.venv) PS D:\ai_infra\ch02\05_artifact> python store_cli.py load
+[적재] model.pth  지문 b4f8201ce7a3961d...
+  버전 v1.1.0 로 추론 성공. 출력 (1, 4)
+
+(여기서 서비스 지표가 나빠진 것을 확인했다고 하자)
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch03/02_inference/mini_tokenizer.py
+원래 문장 : GPU는 추론을 빠르게 한다
+조각 목록 : ['GPU', '는', '추론', '을', '빠르', '게', '한다']
+번호 목록 : [101, 102, 103, 104, 105, 106, 107]
+토큰 개수 : 7 개
+되돌리기 : GPU는추론을빠르게한다
+----------------------------------------------------
+원래 문장 : 메모리가 부족하다
+조각 목록 : ['메모리', '가', '부족', '하다']
+번호 목록 : [108, 109, 110, 111]
+토큰 개수 : 4 개
+되돌리기 : 메모리가부족하다
+----------------------------------------------------
+원래 문장 : 모델 서빙 GPU
+조각 목록 : ['모델', '서빙', 'GPU']
+번호 목록 : [112, 113, 101]
+토큰 개수 : 3 개
+되돌리기 : 모델서빙GPU
+----------------------------------------------------
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch03/02_inference/hf_tokenizer.py
+원래 문장 : GPU는 추론을 빠르게 한다
+글자 수   : 17
+토큰 수   : 11
+조각 목록 : ['GPU', '는', 'Ġì¶Ķë¡ ', '을', 'Ġë¹łë¥´ê²Į', 'Ġíķľëĭ¤', ...]
+번호 목록 : [21063, 16969, 109824, 18411, 100146, 73670, ...]
+되돌리기  : GPU는 추론을 빠르게 한다
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch03/02_inference/token_estimate.py
+   글자수     예상토큰  문장
+----------------------------------------------------------------
+    21       12  안녕하세요. 오늘 날씨를 알려 주세요.
+    59       15  Please summarize the following doc
+    39       21  GPU 서버의 메모리 사용량을 확인하는 방법을 단계별로 설명해
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch03/02_inference/decode_loop.py
+질문 토큰 : ['대한민국', '의', '수도', '는']
+--------------------------------------------------------
+[1회차] 입력  4토큰 -> 선택 '서울' (확률 86%)  KV칸 5
+[2회차] 입력  5토큰 -> 선택 '입니' (확률 72%)  KV칸 6
+[3회차] 입력  6토큰 -> 선택 '다' (확률 95%)  KV칸 7
+[4회차] 입력  7토큰 -> 선택 '<eos>' (확률 91%)  KV칸 8
+        끝 표시를 만나 생성을 멈춘다.
+--------------------------------------------------------
+최종 토큰 : ['대한민국', '의', '수도', '는', '서울', '입니', '다']
+완성 문장 : 대한민국의수도는서울입니다
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch03/03_memory/kv_growth.py
+토큰 1개당 KV Cache : 128 KB
+
+     대화 길이        1건        8건       32건       64건
+--------------------------------------------------
+       512     0.06GB     0.50GB     2.00GB     4.00GB
+      1024     0.12GB     1.00GB     4.00GB     8.00GB
+      2048     0.25GB     2.00GB     8.00GB    16.00GB
+      4096     0.50GB     4.00GB    16.00GB    32.00GB
+      8192     1.00GB     8.00GB    32.00GB    64.00GB
+     16384     2.00GB    16.00GB    64.00GB   128.00GB
+
+24GB GPU의 KV Cache 여유 : 약 6.6 GB
+  길이  2048 기준 동시 처리 한도 : 약 26건
+  길이  4096 기준 동시 처리 한도 : 약 13건
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch03/03_memory/model_memory.py
+==========================================================
+모델 : Llama-2-7B  (7.0B, fp16)
+  가중치            :    13.04 GB
+  토큰 1개당 KV     :    512.0 KB
+  KV Cache          :     8.00 GB  (길이 2048 x 동시 8건)
+  활성값·작업 공간  :     2.30 GB
+  합계              :    23.34 GB  /  GPU 24 GB
+  판정              : 올라간다 (여유 0.66 GB)
+==========================================================
+모델 : Llama-2-7B  (7.0B, int4)
+  가중치            :     3.26 GB
+  토큰 1개당 KV     :    512.0 KB
+  KV Cache          :     8.00 GB  (길이 2048 x 동시 8건)
+  활성값·작업 공간  :     1.33 GB
+  합계              :    12.59 GB  /  GPU 24 GB
+  판정              : 올라간다 (여유 11.41 GB)
+==========================================================
+모델 : Llama-3-8B  (8.0B, fp16)
+  가중치            :    14.90 GB
+  토큰 1개당 KV     :    128.0 KB
+  KV Cache          :     2.00 GB  (길이 2048 x 동시 8건)
+  활성값·작업 공간  :     2.49 GB
+  합계              :    19.39 GB  /  GPU 24 GB
+  판정              : 올라간다 (여유 4.61 GB)
+==========================================================
+모델 : Llama-3-8B  (8.0B, fp16)
+  가중치            :    14.90 GB
+  토큰 1개당 KV     :    128.0 KB
+  KV Cache          :    16.00 GB  (길이 4096 x 동시 32건)
+  활성값·작업 공간  :     2.49 GB
+  합계              :    33.39 GB  /  GPU 24 GB
+  판정              : 부족하다 (9.39 GB 모자람)
+
+[터미널(명령 프롬프트)]
+$ nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+name, memory.total [MiB], memory.used [MiB]
+NVIDIA L4, 23034 MiB, 19872 MiB
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python -m venv .venv
+PS D:\ai_infra> .\.venv\Scripts\Activate.ps1
+(.venv) PS D:\ai_infra> python -m pip install --upgrade pip
+Successfully installed pip-25.0
+
+(.venv) PS D:\ai_infra> pip install transformers huggingface_hub
+Collecting transformers
+  Downloading transformers-4.48.0-py3-none-any.whl (9.9 MB)
+Collecting huggingface_hub
+  Downloading huggingface_hub-0.27.1-py3-none-any.whl (450 kB)
+Successfully installed huggingface_hub-0.27.1 transformers-4.48.0
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> $env:HF_HOME = "D:\hf_cache"
+(.venv) PS D:\ai_infra> echo $env:HF_HOME
+D:\hf_cache
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> huggingface-cli download Qwen/Qwen2.5-0.5B-Instruct
+Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]
+config.json: 100%|##########| 660/660 [00:00<00:00, 1.21MB/s]
+tokenizer_config.json: 100%|##########| 7.30k/7.30k [00:00<00:00, 9.8MB/s]
+vocab.json: 100%|##########| 2.78M/2.78M [00:00<00:00, 14.2MB/s]
+merges.txt: 100%|##########| 1.67M/1.67M [00:00<00:00, 11.6MB/s]
+tokenizer.json: 100%|##########| 7.03M/7.03M [00:00<00:00, 18.4MB/s]
+model.safetensors: 100%|##########| 988M/988M [00:52<00:00, 18.7MB/s]
+Fetching 9 files: 100%|##########| 9/9 [00:53<00:00,  5.9s/it]
+D:\hf_cache\hub\models--Qwen--Qwen2.5-0.5B-Instruct\snapshots\a8b6...
+
+[터미널(명령 프롬프트)]
+$ ls -lh ~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/a8b6*/
+total 944M
+-rw-r--r-- 1 user user  660 Dec  2 10:11 config.json
+-rw-r--r-- 1 user user  242 Dec  2 10:11 generation_config.json
+-rw-r--r-- 1 user user 1.6M Dec  2 10:11 merges.txt
+-rw-r--r-- 1 user user 943M Dec  2 10:12 model.safetensors
+-rw-r--r-- 1 user user 6.7M Dec  2 10:11 tokenizer.json
+-rw-r--r-- 1 user user 7.2K Dec  2 10:11 tokenizer_config.json
+-rw-r--r-- 1 user user 2.7M Dec  2 10:11 vocab.json
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch03/04_huggingface/count_tokens.py
+모델      : Qwen/Qwen2.5-0.5B-Instruct
+사전 크기 : 151,643 개
+
+ 글자  토큰  문장
+--------------------------------------------------------
+    6     4  안녕하세요.
+   25    16  GPU 서버의 메모리 사용량을 확인해 주세요.
+   48    10  Please check the GPU memory usage of the server.
+
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch03/04_huggingface/run_model.py
+사용 장치 : cuda
+입력 토큰 수 : 34
+--------------------------------------------------------
+GPU는 그래픽 처리 장치(Graphics Processing Unit)의 약자로, 많은 계산을 동시에
+처리하도록 설계된 반도체입니다. 원래는 화면 출력을 위해 만들어졌지만, 지금은
+인공지능 학습과 추론처럼 같은 계산을 대량으로 반복하는 작업에 널리 쓰입니다.
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch03/04_huggingface/save_local.py
+불러오는 중 : Qwen/Qwen2.5-0.5B-Instruct
+저장 위치 : D:\models\qwen2.5-0.5b-instruct
+  added_tokens.json                 0.01 MB
+  config.json                       0.00 MB
+  generation_config.json            0.00 MB
+  merges.txt                        1.59 MB
+  model.safetensors               942.42 MB
+  special_tokens_map.json           0.00 MB
+  tokenizer.json                    6.71 MB
+  tokenizer_config.json             0.01 MB
+  vocab.json                        2.65 MB
+  합계                            953.39 MB
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_infra> python ch03/05_performance/perf_calc.py
+입력 조건
+  TTFT       : 0.420 초
+  TPOT       : 0.025 초 (25 ms)
+  출력 길이  : 300 토큰
+
+계산 결과
+  응답 완료까지      :    7.90 초
+  사용자 체감 속도   :    40.0 토큰/초
+
+    동시요청     서버 TPS      분당 처리
+--------------------------------
+       1         40        8.0
+       4        160       32.0
+       8        320       64.0
+      16        640      128.0
+      32       1280      256.0
+
+[터미널(명령 프롬프트)]
+$ nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv -l 2
+utilization.gpu [%], memory.used [MiB], memory.total [MiB], temperature.gpu
+98 %, 21504 MiB, 23034 MiB, 71
+97 %, 21640 MiB, 23034 MiB, 72
+99 %, 21712 MiB, 23034 MiB, 72
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_serving> python ch04/01_arch/async_demo.py
+순서대로 5건 : 1001ms
+스레드로 5건 : 202ms
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_serving> python ch04/01_arch/batch_queue.py
+  [배치] 4건 묶어 계산
+요청  1 -> REQ1  (141ms)
+요청  2 -> REQ2  (141ms)
+요청  3 -> REQ3  (141ms)
+요청  4 -> REQ4  (141ms)
+  [배치] 4건 묶어 계산
+요청  5 -> REQ5  (281ms)
+  ... (요청 6~11 생략) ...
+요청 12 -> REQ12  (421ms)
+
+[터미널(명령 프롬프트)]
+PS D:\ai_serving> python --version
+Python 3.13.1
+
+PS D:\ai_serving> python -m venv .venv
+PS D:\ai_serving> .\.venv\Scripts\Activate.ps1
+(.venv) PS D:\ai_serving> python -c "import sys; print(sys.prefix)"
+D:\ai_serving\.venv
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_serving> pip install fastapi uvicorn httpx
+Collecting fastapi
+  Downloading fastapi-0.115.6-py3-none-any.whl (94 kB)
+Collecting pydantic>=1.7.4 (from fastapi)
+  Downloading pydantic-2.10.4-py3-none-any.whl (431 kB)
+Successfully installed fastapi-0.115.6 httpx-0.28.1 pydantic-2.10.4 starlette-0.41.3 uvicorn-0.34.0
+
+(.venv) PS D:\ai_serving> pip freeze > requirements.txt
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_serving> mkdir ch04\02_fastapi
+(.venv) PS D:\ai_serving> dir ch04
+Mode    LastWriteTime      Length Name
+----    -------------      ------ ----
+d----   2026-12-02  10:21         01_arch
+d----   2026-12-02  10:33         02_fastapi
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\02_fastapi> uvicorn hello_serve:app --reload
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Application startup complete.
+
+[다른 터미널에서]  curl http://127.0.0.1:8000/health
+{"status":"ok"}
+[다른 터미널에서]  curl http://127.0.0.1:8000/v1/models
+{"object":"list","data":[{"id":"demo-1b","object":"model"}]}
+
+[서버 쪽 터미널]
+INFO:     127.0.0.1:51832 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51833 - "GET /v1/models HTTP/1.1" 200 OK
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\02_fastapi> uvicorn serve_app:app --reload
+INFO:     Waiting for application startup.
+[모델] demo-1b 가중치를 읽는 중...
+[모델] demo-1b 준비 완료
+INFO:     Application startup complete.
+INFO:     127.0.0.1:52012 - "POST /v1/generate HTTP/1.1" 200 OK
+^C
+INFO:     Waiting for application shutdown.
+[모델] demo-1b 내림
+INFO:     Application shutdown complete.
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_serving> curl http://127.0.0.1:8000/health
+{"status":"ok","model_ready":true}
+
+(.venv) PS D:\ai_serving> curl -X POST http://127.0.0.1:8000/v1/generate -H "Content-Type: application/json" -d "{\"prompt\": \"GPU 서빙이란?\", \"max_tokens\": 6}"
+{"model":"demo-1b","text":"GPU 서빙은 요청을 모아 한 번에",
+ "usage":{"prompt_tokens":2,"completion_tokens":6},
+ "elapsed_ms":721,"created_at":"2026-12-02T10:41:38.435325"}
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\02_fastapi> python load_test.py
+요청 2: 200     742ms  서버 계산 721ms
+요청 1: 200     744ms  서버 계산 723ms
+요청 4: 200     745ms  서버 계산 722ms
+요청 3: 200     747ms  서버 계산 725ms
+요청 5: 200     751ms  서버 계산 729ms
+전체 걸린 시간 : 753ms
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\02_fastapi> uvicorn stream_app:app
+[모델] demo-1b 준비 완료
+
+[다른 터미널] python stream_client.py
+GPU 서빙은 요청을 모아 한 번에 계산하는 방식으로
+첫 토큰까지 9ms, 전체 971ms
+
+[curl로 날것을 보려면 -N 옵션을 붙인다]
+PS> curl -N -X POST http://127.0.0.1:8000/v1/generate/stream -H $J -d $B
+data: {"token": "GPU "}
+
+data: {"token": "서빙은 "}
+
+  ... (중간 줄 생략) ...
+
+data: [DONE]
+
+[터미널(명령 프롬프트)]
+$ docker run --gpus all --shm-size 1g -p 8080:80 \
+    -v $HOME/models:/data \
+    ghcr.io/huggingface/text-generation-inference:3.0.1 \
+    --model-id Qwen/Qwen2.5-1.5B-Instruct
+
+2026-12-02T10:11:03 INFO download: Starting check and download
+2026-12-02T10:12:41 INFO download: Successfully downloaded weights
+2026-12-02T10:13:18 INFO shard-manager: Shard ready in 37.1s rank=0
+2026-12-02T10:13:19 INFO text_generation_router: Listening on 0.0.0.0:80
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> ollama --version
+ollama version is 0.5.4
+
+PS C:\Users\user> ollama pull qwen2.5:1.5b
+pulling manifest
+pulling 8d5b2b2e34e4... 100%  986 MB
+success
+
+PS C:\Users\user> ollama list
+NAME             ID              SIZE      MODIFIED
+qwen2.5:1.5b     8d5b2b2e34e4    986 MB    10 seconds ago
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> ollama run qwen2.5:1.5b
+>>> GPU 서빙이 무엇인지 두 문장으로 설명해 줘
+GPU 서빙은 학습이 끝난 인공지능 모델을 GPU 메모리에 올려 두고, 네트워크로
+들어오는 요청을 받아 즉시 결과를 돌려주는 방식입니다. 모델을 매번 새로
+읽지 않기 때문에 응답이 빠르고, 여러 요청을 한꺼번에 묶어 처리할 수
+있어 효율이 높습니다.
+
+>>> /bye
+PS C:\Users\user>
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> curl http://127.0.0.1:11434/v1/models
+{"object":"list","data":[{"id":"qwen2.5:1.5b","object":"model",
+ "created":1764640000,"owned_by":"library"}]}
+
+PS C:\Users\user> curl -X POST http://127.0.0.1:11434/v1/chat/completions -H "Content-Type: application/json" -d "{\"model\": \"qwen2.5:1.5b\", \"messages\": [{\"role\": \"user\", \"content\": \"한 문장으로 인사해 줘\"}]}"
+{"id":"chatcmpl-742","object":"chat.completion","created":1764640012,
+ "model":"qwen2.5:1.5b",
+ "choices":[{"index":0,"message":{"role":"assistant",
+   "content":"안녕하세요, 만나서 반갑습니다."},"finish_reason":"stop"}],
+ "usage":{"prompt_tokens":16,"completion_tokens":11,"total_tokens":27}}
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_serving> python ch04/03_frameworks/backend_config.py
+  base_url : http://localhost:11434/v1
+     model : qwen2.5:1.5b
+      name : ollama
+
+(.venv) PS D:\ai_serving> $env:LLM_BACKEND="vllm"
+(.venv) PS D:\ai_serving> python ch04/03_frameworks/backend_config.py
+  base_url : http://localhost:8000/v1
+     model : Qwen/Qwen2.5-1.5B-Instruct
+      name : vllm
+
+[터미널(명령 프롬프트)]
+PS C:\Windows\system32> wsl --install -d Ubuntu-24.04
+설치 중: 가상 머신 플랫폼 / Linux용 Windows 하위 시스템 / Ubuntu
+요청한 작업이 성공했습니다. 시스템을 다시 시작하십시오.
+
+PS C:\Windows\system32> wsl --status
+기본 배포: Ubuntu-24.04
+기본 버전: 2
+
+[터미널(명령 프롬프트)]
+user@DESKTOP-AI:~$ nvidia-smi
++---------------------------------------------------------------+
+| NVIDIA-SMI 565.77       Driver Version: 566.36   CUDA: 12.7    |
+|-----------------------------------+---------------------------|
+|   0  NVIDIA GeForce RTX 4090  WDDM|  512MiB / 24564MiB    0%  |
++-----------------------------------+---------------------------+
+
+[터미널(명령 프롬프트)]
+user@DESKTOP-AI:~$ python3 -m venv ~/vllm-env
+user@DESKTOP-AI:~$ source ~/vllm-env/bin/activate
+(vllm-env) user@DESKTOP-AI:~$ pip install vllm
+Collecting vllm
+  Downloading vllm-0.6.6-cp38-abi3-manylinux1_x86_64.whl (194.8 MB)
+Collecting torch==2.5.1 (from vllm)  ... (수 GB를 내려받는다)
+Successfully installed torch-2.5.1 transformers-4.47.1 vllm-0.6.6 ...
+
+(vllm-env) user@DESKTOP-AI:~$ python -c "import torch; print(torch.cuda.is_available())"
+True
+
+[터미널(명령 프롬프트)]
+(vllm-env) user@DESKTOP-AI:~$ vllm serve Qwen/Qwen2.5-1.5B-Instruct \
+    --host 0.0.0.0 --port 8000 \
+    --max-model-len 4096 --gpu-memory-utilization 0.85
+
+INFO 12-02 10:58:11 api_server.py] vLLM API server version 0.6.6
+INFO 12-02 10:58:16 model_runner.py] Starting to load model ...
+INFO 12-02 10:58:19 model_runner.py] Loading model weights took 2.8875 GB
+INFO 12-02 10:58:24 worker.py] model weights take 2.89GiB; activation peak
+  1.22GiB; the rest reserved for KV Cache is 16.29GiB.
+INFO 12-02 10:58:25 gpu_executor.py] Maximum concurrency for 4096 tokens
+  per request: 148.91x
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+
+[터미널(명령 프롬프트)]
+PS D:\ai_serving> curl http://localhost:8000/v1/models
+{"object":"list","data":[{"id":"Qwen/Qwen2.5-1.5B-Instruct",
+ "object":"model","created":1764640318,"owned_by":"vllm",
+ "max_model_len":4096,"permission":[{"allow_sampling":true}]}]}
+
+[터미널(명령 프롬프트)]
+(vllm-env) user@DESKTOP-AI:~$ du -sh ~/.cache/huggingface/hub/*
+3.1G    .../hub/models--Qwen--Qwen2.5-1.5B-Instruct
+
+(vllm-env) user@DESKTOP-AI:~$ ls .../snapshots/*/
+config.json             model.safetensors    tokenizer.json
+generation_config.json  tokenizer_config.json
+
+[터미널(명령 프롬프트)]
+(vllm-env) user@DESKTOP-AI:~$ vllm serve Qwen/Qwen2.5-7B-Instruct
+INFO 12-02 11:14:02 model_runner.py:1094] Starting to load model ...
+ERROR 12-02 11:14:44 engine.py:366] ValueError: Free memory on device (2.11/23.99 GiB) on startup is less than desired GPU memory utilization (0.9, 21.59 GiB). Decrease GPU memory utilization or reduce GPU memory used by other processes.
+torch.cuda.OutOfMemoryError: CUDA out of memory.
+
+[터미널(명령 프롬프트)]
+(vllm-env) user@DESKTOP-AI:~$ vllm serve Qwen/Qwen2.5-7B-Instruct-AWQ \
+    --quantization awq --max-model-len 2048
+INFO 12-02 11:22:30 awq_marlin.py:109] Using awq_marlin kernel.
+INFO 12-02 11:22:51 model_runner.py:1099] Loading model weights took 5.1277 GB
+INFO 12-02 11:22:58 worker.py:241] the rest of the memory reserved for KV Cache is 1.42GiB.
+INFO 12-02 11:22:58 gpu_executor.py:80] Maximum concurrency for 2048 tokens per request: 5.82x
+
+[터미널(명령 프롬프트)]
+PS D:\ai_serving> $U = "http://localhost:8000/v1/chat/completions"
+PS D:\ai_serving> $J = "Content-Type: application/json"
+PS D:\ai_serving> curl -X POST $U -H $J -d '{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "messages": [{"role": "system", "content": "너는 한국어로만 답한다."},
+               {"role": "user", "content": "KV 캐시를 한 문장으로"}],
+  "max_tokens": 80, "temperature": 0.3 }'
+
+{"id":"chatcmpl-6f2a9d1c","object":"chat.completion",
+ "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant",
+   "content":"KV 캐시는 앞서 계산한 키와 값을 저장해 두어 같은 계산을
+ 되풀이하지 않게 돕는 공간이다."}}],
+ "usage":{"prompt_tokens":42,"completion_tokens":48,"total_tokens":90}}
+
+[터미널(명령 프롬프트)]
+(.venv) PS D:\ai_serving> $env:LLM_BACKEND="vllm"
+(.venv) PS ...\04_vllm> python chat_client.py
+[연결] vllm · http://localhost:8000/v1 · Qwen/Qwen2.5-1.5B-Instruct
+
+[답] 연속 배칭은 이미 처리 중인 요청 묶음에서 끝난 요청을 빼내고 그 자리에
+대기 중인 새 요청을 곧바로 채워 넣는 방식이다. 덕분에 GPU가 비는 시간이
+거의 사라져 같은 장비로도 훨씬 많은 요청을 처리할 수 있다.
+
+[토큰] 보냄 44 / 받음 73
+[시간] 1183ms, 초당 61.7토큰
+
+[vLLM 서버 쪽 로그]
+INFO 12-02 11:31:07 metrics.py] Avg generation throughput: 61.7 tokens/s,
+  Running: 1 reqs, Waiting: 0 reqs, GPU KV cache usage: 0.1%
+
+[터미널(명령 프롬프트)]
+PS D:\ai_serving> curl -N -X POST $U -H $J -d '{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "messages": [{"role": "user", "content": "안녕이라고만 답해 줘"}],
+  "max_tokens": 16, "stream": true }'
+
+data: {"object":"chat.completion.chunk","choices":[{"index":0,
+ "delta":{"role":"assistant","content":""}}]}
+
+data: {"object":"chat.completion.chunk","choices":[{"index":0,
+ "delta":{"content":"안"}}]}
+
+  ... (중간 조각 생략) ...
+
+data: {"object":"chat.completion.chunk","choices":[{"index":0,
+ "delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\04_vllm> python stream_chat.py
+[연결] vllm · Qwen/Qwen2.5-1.5B-Instruct
+[답] 1. 모델을 메모리에 한 번만 올려 두므로 응답이 빠릅니다.
+2. 여러 요청을 묶어 한 번에 계산하므로 같은 장비로 더 많은 요청을
+처리할 수 있습니다.
+3. 답을 토큰 단위로 보내 사용자가 기다린다는 느낌을 덜 받습니다.
+
+[첫 토큰] 87ms
+[전체]   1402ms, 토큰 81개, 초당 57.8토큰
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\04_vllm> uvicorn gateway:app --port 9000
+[게이트웨이] vllm 백엔드에 연결한다
+INFO:     Uvicorn running on http://127.0.0.1:9000
+
+[다른 터미널]
+PS> curl -X POST http://127.0.0.1:9000/ask -H $J -d '{"question": "PagedAttention을 한 문장으로"}'
+{"answer":"PagedAttention은 KV 캐시를 작은 블록으로 나누어 필요한 만큼만
+ 나눠 주는 방식으로 GPU 메모리 낭비를 줄이는 기술이다.",
+ "usage":{"prompt_tokens":38,"completion_tokens":41}}
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\05_ops> uvicorn app_auth:app
+[모델] demo-1b 준비 완료 / INFO: Uvicorn running on http://127.0.0.1:8000
+
+[다른 터미널] 명령이 길어지므로 변수를 먼저 정해 둔다
+PS> $U = "http://127.0.0.1:8000/v1/generate"
+PS> $J = "Content-Type: application/json"
+PS> $B = '{"prompt": "GPU 서빙이란?", "max_tokens": 6}'
+
+PS> curl -i -X POST $U -H $J -d $B                   # ① 키 없이
+HTTP/1.1 401 Unauthorized
+{"detail":"Authorization 헤더가 없다"}
+
+PS> curl -X POST $U -H $J -H "Authorization: Bearer sk-nope" -d $B
+{"detail":"등록되지 않은 API 키이다"}                 # ② 틀린 키
+
+PS> curl -X POST $U -H $J -H "Authorization: Bearer sk-demo-0001" -d $B
+{"text":"GPU 서빙은 요청을 모아 한 번에"}             # ③ 정상
+
+[터미널(명령 프롬프트)]
+PS> $A = "Authorization: Bearer sk-demo-0001"
+
+PS> curl -X POST $U -H $J -H $A -d @big.json    # ① 3000자 프롬프트
+{"error":{"type":"validation_error","message":"프롬프트가 2000자를 넘었다",
+  "field":"prompt","length":3000}}
+
+PS> curl -X POST $U -H $J -H $A -d '{"prompt":"안녕","max_tokens":500}'  # ②
+{"detail":[{"type":"less_than_equal","loc":["body","max_tokens"],
+  "msg":"Input should be less than or equal to 256","input":500}]}
+
+PS> curl -X POST $U -H $J -H $A -d @huge.json   # ③ 100KB 파일
+{"error":{"type":"payload_too_large","message":"본문이 65536바이트를 넘었다",
+  "received":102418,"limit":65536}}
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\05_ops> python ratelimit.py
+1번째 요청: 통과  남은 동전 4.00  대기 0.0s
+2번째 요청: 통과  남은 동전 3.00  대기 0.0s
+  ... (3~4번째 생략) ...
+5번째 요청: 통과  남은 동전 0.00  대기 0.0s
+6번째 요청: 거부  남은 동전 0.00  대기 1.0s
+7번째 요청: 거부  남은 동전 0.00  대기 1.0s
+8번째 요청: 거부  남은 동전 0.00  대기 1.0s
+
+[터미널(명령 프롬프트)]
+PS> $X = '{"prompt": "x"}'
+PS> 1..4 | ForEach-Object { curl -s -o nul -w "%{http_code} " -X POST $U -H $J -H $A -d $X }
+200 200 200 429
+
+PS> curl -i -X POST $U -H $J -H $A -d $X   # 429 응답을 자세히 본다
+HTTP/1.1 429 Too Many Requests
+retry-after: 11
+
+{"detail":"요청이 너무 잦다. 10.0초 뒤에 다시 시도하라"}
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\05_ops> uvicorn app_full:app
+[모델] demo-1b 준비 완료
+{"ts":"2026-12-02T12:03:41","id":"7b1c2d8e4a09","method":"GET",
+ "path":"/health","status":200,"ms":1,"owner":"-","out_tokens":0}
+{"ts":"2026-12-02T12:03:52","id":"c40f19ab7d52","method":"POST",
+ "path":"/v1/generate","status":200,"ms":723,"owner":"team-a",
+ "tier":"free","in_tokens":9,"out_tokens":6}
+{"ts":"2026-12-02T12:03:53","id":"2e8a55c1b934","method":"POST",
+ "path":"/v1/generate","status":401,"ms":1,"owner":"-","out_tokens":0}
+{"ts":"2026-12-02T12:03:55","id":"9f3b07de1c6a","method":"POST",
+ "path":"/v1/generate","status":429,"ms":0,"owner":"team-a"}
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\05_ops> python log_report.py
+소유자         호출      토큰   평균ms    오류
+-               12         0       1      12
+team-a          34       198     655       3
+team-b           8        44     701       1
+
+[터미널(명령 프롬프트)]
+(.venv) PS ...\05_ops> uvicorn app_final:app
+
+PS> curl -X POST $U -H $J -H $A -d '{"prompt":"","max_tokens":9999}'  # ①
+{"error":{"type":"validation_error","request_id":"a1c4e82f0b73",
+  "message":"입력값이 규칙에 맞지 않다",
+  "fields":[{"field":"prompt","reason":"String should have at least 1
+ character"},{"field":"max_tokens","reason":"Input should be less than or
+ equal to 256"}]}}
+
+PS> curl -X POST $U -H $J -d $X          # ② 인증 실패
+{"error":{"type":"unauthorized","message":"Authorization 헤더가 없다",
+  "request_id":"5d0b931ae642"}}
+
+PS> curl -i http://127.0.0.1:8000/boom   # ③ 서버 내부 오류
+HTTP/1.1 500 Internal Server Error
+x-request-id: 83f20ac51d94
+{"error":{"type":"internal_error","request_id":"83f20ac51d94",
+  "message":"서버 내부에서 오류가 발생했다"}}
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ nvidia-smi
+| Fan  Temp  Perf    Pwr:Usage  |         Memory-Usage | GPU-Util  Compute|
+|   0  RTX 4090        Off      | 00000000:01:00.0 Off |             Off |
+| 42%   74C    P2     298W/350W |  21077MiB / 24564MiB |    97%  Default |
++-------------------------------+----------------------+----------------+
+|    0   30418     C    /home/user/venv/bin/python3           21062MiB  |
++-----------------------------------------------------------------------+
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ nvidia-smi --query-gpu=name,utilization.gpu,\
+  utilization.memory,memory.used,memory.total,temperature.gpu,\
+  power.draw,clocks.sm --format=csv
+NVIDIA GeForce RTX 4090, 97 %, 46 %, 21077 MiB, 24564 MiB, 74, 298.41 W, 2520 MHz
+
+user@wsl:~/ai_infra$ nvidia-smi --query-gpu=utilization.gpu,memory.used \
+  --format=csv,noheader,nounits
+97, 21077
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ nvidia-smi dmon -s pucm -c 10
+# gpu   pwr gtemp mtemp    sm   mem   enc   dec  mclk  pclk
+# Idx     W     C     C     %     %     %     %   MHz   MHz
+    0    41    43     -     0     0     0     0   405   210
+    0   236    61     -    94    42     0     0 10501  2520
+    0   304    74     -    97    46     0     0 10501  2520
+    0   308    83     -    96    45     0     0 10501  2415
+    0   118    71     -    24    11     0     0  9251  1830
+    0    46    58     -     1     0     0     0   405   300
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ nvidia-smi --query-gpu=memory.used,memory.total,\
+  utilization.gpu --format=csv,noheader,nounits -l 1
+  512, 24564, 0          <- 서버를 띄우기 전
+16902, 24564, 3          <- 모델 적재 직후 (가중치만)
+21077, 24564, 97         <- 요청 32건 처리 중
+17010, 24564, 4          <- 모든 요청이 끝난 뒤
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ nvidia-smi --query-gpu=power.draw,power.limit,\
+  power.max_limit --format=csv
+power.draw [W], power.limit [W], power.max_limit [W]
+312.44 W, 350.00 W, 450.00 W
+
+user@wsl:~/ai_infra$ sudo nvidia-smi -pl 400
+Power limit for GPU 00000000:01:00.0 was set to 400.00 W from 350.00 W.
+All done.
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ nvidia-smi -q -d PERFORMANCE | head -20
+GPU 00000000:01:00.0
+    Clocks Event Reasons
+        SW Power Cap                  : Active
+        HW Thermal Slowdown           : Active
+        Display Clock Setting         : Not Active
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ python3 ch05/01_gpu/gpu_log.py 60
+[14:30:59] 사용률  97%  메모리  21077/24564MiB  74C  298.41W
+60초 동안 모은 결과를 ch05/logs/gpu.csv에 저장했다.
+
+user@wsl:~/ai_infra$ head -3 ch05/logs/gpu.csv
+time,util,mem_used,mem_total,temp,power
+14:30:00,2,16890,24564,44,40
+14:30:01,0,16890,24564,45,39
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ python3 ch05/01_gpu/gpu_chart.py ch05/logs/gpu.csv
+파일 ch05/logs/gpu.csv  표본 60개  14:30:00 ~ 14:30:59
+
+항목              평균      최대  단위 최대치 대비 막대
+GPU 사용률        64.5     100.0 %   █████████████████·········
+메모리 사용    18628.6   21077.0 MiB ████████████████████······
+온도              70.8      86.0 C   ███████████████████·······
+전력             198.4     312.0 W   ███████████████···········
+
+[시간 흐름]
+  GPU 사용률   ········▇▇▇▇▇▇▇▇▇▇█▇█▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇█▇▇▇▇▇▇▇▇▇·▁▂▂▂▂▁▂···▁▁▁
+  메모리 사용  ▅▅▅▅▅▅▅▅▆▅▅▆▆▆▆▆▆▆▆▆▆▆▆▅▆▆▆▆▆▆▅▆▆▆▆▆▆▆▅▆▆▆▆▆▅▆▅▅▅▅▅▅▅▅▅▅▅▅▅▅
+  온도         ▃▃▃▃▃▃▃▃▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▇▆▆▆▆▆▆▆▆▆▆▇▆▇▆▆▆▆▇▆▅▅▅▅▅▅▅▅▅▄▅▅▅▅
+  전력         ···▁·▁··▇▆▅▆▅▅▇▆▅▆▆▆▅▆▆▅▆▅▆▆▆▆▅▇▆▆▅▅▅▆▅▆▆▆▅▅▆▆▁▂▂▂▂▁▁▁▂▂▂▂▁▁
+
+사용률 90% 이상인 시간 55%, 10% 미만인 시간 20%
+메모리는 24564MiB 중 최대 21077MiB(86%)까지 올라갔다
+경고: 온도가 83도를 넘겼다. 클럭이 내려갔을 가능성이 있다
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/02_infer/batching_sim.py
+자리 4개 · 요청 10건 · 22단계까지
+
+[정적 배치]
+  자리1 | A A A A A A A A A E E E E E E I I · · · · ·
+  자리2 | B B B B · · · · · F F F F F · J J J J · · ·
+  자리3 | C C C C C C · · · G G G G G · · · · · · · ·
+  자리4 | D D D · · · · · · H H H · · · · · · · · · ·
+  모두 끝난 단계 19 · 평균 대기 4.5단계 · 최대 대기 10단계
+  단계당 처리량 2.47 토큰/단계
+
+[연속 배치]
+  자리1 | A A A A A A A A A H H H · · · · · · · · · ·
+  자리2 | B B B B F F F F F I I · · · · · · · · · · ·
+  자리3 | C C C C C C G G G G G · · · · · · · · · · ·
+  자리4 | D D D E E E E E E J J J J · · · · · · · · ·
+  모두 끝난 단계 13 · 평균 대기 1.9단계 · 최대 대기 5단계
+  단계당 처리량 3.62 토큰/단계
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/02_infer/block_alloc.py
+블록 16토큰 · 전체 96블록(1536토큰) · 최대 길이 512토큰
+
+요청    쓴 토큰   예전 방식(예약)   새 방식(블록)   아낀 블록
+----------------------------------------------------------------
+  A         180            32블록           12블록       20블록
+  B         420            32블록           27블록        5블록
+  C          95            32블록            6블록       26블록
+  D         260            32블록           17블록       15블록
+  E          48            32블록            3블록       29블록
+----------------------------------------------------------------
+  합계     1003           160블록           65블록       95블록
+
+예전 방식: 160블록이 필요한데 전체는 96블록뿐이다.
+  → 앞의 3건만 받고 나머지는 거절된다.
+새 방식: 65블록만 쓰므로 31블록이 그대로 남는다.
+  → 남은 블록으로 496토큰을 더 받을 수 있다.
+
+예전 방식이 잡아 두고도 쓰지 않던 자리는 전체의 59%였다.
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/02_infer/kv_cache_calc.py
+GPU 24GiB · 여유 1.5GiB · 요청당 2048토큰 · FP16 기준
+
+모델                  토큰당KV   요청당KV   남는메모리  동시 요청
+--------------------------------------------------------------------
+Llama-3 8B (GQA)          128KiB      256MiB       7.5GiB     30건
+Llama-2 7B (MHA)          512KiB     1024MiB       9.9GiB      9건
+Qwen2.5 14B (GQA)         192KiB      384MiB      -5.0GiB   올라가지 않음
+Mistral 7B (GQA)          128KiB      256MiB       9.0GiB     36건
+
+[같은 모델에서 설정을 바꾸면 얼마나 달라지는가] — Llama-3 8B 기준
+  기본 (FP16 KV, 2048토큰)      요청당    256MiB → 동시  30건
+  KV만 FP8로 (절반)             요청당    128MiB → 동시  60건
+  최대 길이를 1024로            요청당    128MiB → 동시  60건
+  둘 다 적용                    요청당     64MiB → 동시 120건
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/02_infer/prefix_cache.py
+블록 16글자 · 블록 한 개 계산에 1.8ms
+
+질문                              전체블록  적중  계산  걸린시간   절약
+------------------------------------------------------------------------
+연차는 며칠인가요?                     17     0    17     30.6ms     0.0ms
+출장비는 어떻게 정산하나요?            17    15     2      3.6ms    27.0ms
+재택근무 신청 절차가 궁금합니다.       17    15     2      3.6ms    27.0ms
+연차는 며칠인가요?                     17    17     0      0.0ms    30.6ms
+경조사 휴가는 몇 일인가요?             17    15     2      3.6ms    27.0ms
+------------------------------------------------------------------------
+아낀 시간 합계 111.6ms  (캐시에 담긴 블록 23개)
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ vllm serve meta-llama/Llama-3.1-8B-Instruct \
+  --dtype bfloat16 --max-model-len 4096 --gpu-memory-utilization 0.90
+INFO  Loading model weights took 14.9893 GB
+INFO    total GPU memory 23.99GiB, model weights 14.99GiB,
+INFO    KV cache available 4.88GiB
+INFO  GPU KV cache size: 39,984 tokens
+INFO  Maximum concurrency for 4,096 tokens per request: 9.76x
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/03_quant/model_size.py
+GPU 24GiB 한 장에 올릴 수 있는가 (KV 캐시용 3GiB를 남긴다)
+
+모델    FP32        FP16        BF16        INT8        INT4
+--------------------------------------------------------------------
+1.5B       5.6GiBO     2.8GiBO     2.8GiBO     1.4GiBO     0.7GiBO
+8B        29.8GiBX    14.9GiBO    14.9GiBO     7.5GiBO     3.7GiBO
+14B       52.2GiBX    26.1GiBX    26.1GiBX    13.0GiBO     6.5GiBO
+32B      119.2GiBX    59.6GiBX    59.6GiBX    29.8GiBX    14.9GiBO
+70B      260.8GiBX   130.4GiBX   130.4GiBX    65.2GiBX    32.6GiBX
+
+O = 올라간다, X = 메모리가 모자란다
+
+자료형    비트    8B 모델     품질
+------------------------------------------------------------
+FP32      32비트  29.8GiB     손실 없음 (학습 기준)
+FP16      16비트  14.9GiB     사실상 손실 없음
+BF16      16비트  14.9GiB     사실상 손실 없음
+INT8      8비트   7.5GiB      아주 작은 손실
+INT4      4비트   3.7GiB      작은 손실 (체감 가능)
+
+8B 모델을 FP16에서 INT4로 바꾸면 14.9GiB → 3.7GiB로, 75% 줄어든다.
+남는 11.2GiB를 KV 캐시로 돌리면 동시 처리 수를 44건 더 늘릴 수 있다.
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ vllm serve TheBloke/Llama-2-13B-chat-AWQ \
+  --quantization awq --dtype float16 --max-model-len 4096
+INFO  Using quantization method: awq
+INFO  Loading model weights took 7.2514 GB
+INFO    total GPU memory 23.99GiB, model weights 7.25GiB,
+INFO    KV cache available 12.73GiB
+INFO  GPU KV cache size: 104,288 tokens
+INFO  Maximum concurrency for 4,096 tokens per request: 25.46x
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ nvidia-smi topo -m
+        GPU0    GPU1    GPU2    GPU3    CPU Affinity   NUMA
+GPU0     X      NV4     SYS     SYS     0-23           0
+GPU2    SYS     SYS      X      NV4     24-47          1
+
+  NV#  = NVLink로 직접 연결 (숫자는 링크 수)
+  SYS  = CPU와 메인보드를 거쳐 돌아감 (느림)
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ CUDA_VISIBLE_DEVICES=0,1 \
+  vllm serve meta-llama/Llama-3.1-8B-Instruct --tensor-parallel-size 2
+
+user@wsl:~/ai_infra$ CUDA_VISIBLE_DEVICES=2,3 \
+  vllm serve meta-llama/Llama-3.1-8B-Instruct --port 8001 \
+  --tensor-parallel-size 2
+INFO  Available GPUs: 2 (물리 2번과 3번이 보인다)
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/04_parallel/parallel_plan.py
+모델 70B / 16비트 → 가중치 130.4GiB
+GPU 80GiB 중 가중치에 쓸 수 있는 공간 72.0GiB
+
+GPU 수   방식                  장당 가중치   올라가나   통신량
+----------------------------------------------------------------------
+1장      단일 GPU                  130.4GiB       불가   없음
+2장      텐서 병렬 TP=2             65.2GiB       가능   층마다 2장이 주고받음
+4장      텐서 병렬 TP=4             32.6GiB       가능   층마다 4장이 주고받음
+8장      텐서 병렬 TP=8             16.3GiB       가능   층마다 8장이 주고받음
+
+[같은 8장을 어떻게 나눌 것인가]
+구성          장당 가중치   맡는 층   특징
+----------------------------------------------------------------------
+TP=8, PP=1    16.3GiB       80층      지연이 가장 짧다 · 통신이 가장 많다
+TP=4, PP=2    16.3GiB       40층      균형형 · 서버 한 대 안에서 쓰기 좋다
+TP=2, PP=4    16.3GiB       20층      통신이 적다 · 층 사이 대기가 생긴다
+TP=1, PP=8    16.3GiB       10층      통신이 가장 적다 · 지연이 가장 길다
+
+층 80개를 PP=2로 나누면 GPU마다 40층씩 맡는다.
+권장: 서버 한 대 안에서는 TP를 올리고, 서버를 넘어갈 때만 PP를 쓴다.
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ vllm serve meta-llama/Llama-3.1-70B-Instruct \
+  --tensor-parallel-size 4 --pipeline-parallel-size 2 \
+  --max-model-len 8192 --gpu-memory-utilization 0.92
+INFO  Initializing distributed environment: TP=4, PP=2, world_size=8
+INFO  Loading model weights took 16.3411 GB per GPU
+INFO  Pipeline stage 0: layers 0-39   on GPU 0,1,2,3
+INFO  Pipeline stage 1: layers 40-79  on GPU 4,5,6,7
+INFO  KV cache available 52.18GiB (전체 8장 합계)
+INFO  GPU KV cache size: 213,696 tokens
+INFO  Maximum concurrency for 8,192 tokens per request: 26.08x
+
+[터미널(명령 프롬프트)]
+user@wsl:~/ai_infra$ sudo nvidia-smi -i 0 -mig 1
+
+user@wsl:~/ai_infra$ sudo nvidia-smi mig -i 0 -cgi 9,9,19 -C
+Successfully created GPU instance ID  1 on GPU  0 (3g.40gb)
+Successfully created GPU instance ID  3 on GPU  0 (1g.10gb)
+
+user@wsl:~/ai_infra$ nvidia-smi -L
+  MIG 3g.40gb  Device 0: (UUID: MIG-9b2a...)
+  MIG 1g.10gb  Device 2: (UUID: MIG-2e88...)
+
+[터미널(명령 프롬프트)]
+[터미널 1] 서버를 띄운다
+PS D:\ai_infra> python ch05/05_loadtest/mock_llm_server.py 2
+가짜 LLM 서버 시작: http://127.0.0.1:8900  동시 처리 자리 2개
+
+[터미널 2] 요청 40건을 동시 8로 보낸다
+PS D:\ai_infra> python ch05/05_loadtest/loadtest.py --requests 40 \
+  --concurrency 8 --max-tokens 64 --label "자리 2개"
+[자리 2개] 요청 40건 / 동시 8 / 토큰 64
+  전체 소요         21.62 s
+  TTFT 평균        3232.0 ms
+  TTFT p95         6800.2 ms
+  응답시간 평균      4.00 s
+  응답시간 p95       7.57 s
+  처리량(RPS)        1.85 req/s
+  토큰 처리량       120.2 tok/s  (총 2600 토큰)
+
+[터미널(명령 프롬프트)]
+[터미널 1] 자리를 16개로 늘려 다시 띄운다
+PS D:\ai_infra> python ch05/05_loadtest/mock_llm_server.py 16
+가짜 LLM 서버 시작: http://127.0.0.1:8900  동시 처리 자리 16개
+
+[터미널 2] 똑같은 조건으로 다시 측정한다
+PS D:\ai_infra> python ch05/05_loadtest/loadtest.py --requests 40 \
+  --concurrency 8 --max-tokens 64 --label "자리 16개"
+[자리 16개] 요청 40건 / 동시 8 / 토큰 64
+  전체 소요          6.44 s
+  TTFT 평균         339.2 ms
+  TTFT p95          315.0 ms
+  응답시간 평균      1.11 s
+  응답시간 p95       1.12 s
+  처리량(RPS)        6.21 req/s
+  토큰 처리량       403.7 tok/s  (총 2600 토큰)
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/05_loadtest/latency_report.py
+요청 60건 / 동시 20 — 응답시간 분포
+
+백분위     응답시간(s)   TTFT(ms)
+  p50          1.131      365.3
+  p75          2.091     1326.7
+  p90          2.162     1393.2
+  p95          2.309     1541.7
+  p99          3.180     2411.4
+  평균          1.525      759.7
+  최대          3.180     2411.4
+
+[응답시간 구간별 건수]
+   0.0~ 0.5s    0건
+   0.5~ 1.0s    0건
+   1.0~ 1.5s   38건 #########################
+   1.5~ 2.0s    6건 ####
+   2.0~ 3.0s   13건 #########
+   3.0s 이상     3건 ##
+
+가장 느린 5%의 평균은 3.179초로, 중앙값 1.131초의 2.8배다.
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/05_loadtest/sweep.py
+요청 40건 x 토큰 64개 — 동시 요청 수를 올려 가며 측정
+
+ 동시  전체(s)  TTFT평균  TTFT p95   p95응답   RPS    tok/s
+------------------------------------------------------------
+   1    43.26       313       315      1.09   0.92     60.1
+   2    22.08       315       320      1.16   1.81    117.7
+   4    10.81       314       320      1.09   3.70    240.5
+   8     6.41       339       315      1.08   6.24    405.4
+  16     3.24       491      1327      2.09  12.35    802.9
+  32     3.24      1216      2471      3.24  12.35    802.9
+
+토큰 처리량이 가장 높은 지점: 동시 32 (802.9 tok/s)
+p95 2.0초 이내를 지키면서 가장 빠른 지점: 동시 8 (405.4 tok/s, p95 1.08s)
+
+[터미널(명령 프롬프트)]
+PS D:\ai_infra> python ch05/05_loadtest/compare.py --save before.json
+측정 완료 → before.json  (RPS 1.85, p95 7.55s)
+
+  (여기서 서버를 자리 16개로 다시 띄운다)
+
+PS D:\ai_infra> python ch05/05_loadtest/compare.py --save after.json
+측정 완료 → after.json  (RPS 7.39, p95 1.09s)
+
+PS D:\ai_infra> python ch05/05_loadtest/compare.py \
+  --show before.json after.json
+조건: 요청 40건 / 동시 8 / 토큰 64개
+
+지표            단위       개선 전     개선 후    변화
+--------------------------------------------------------
+전체 소요       s           21.61       5.41    -74.9% 좋아짐
+TTFT 평균       ms        3229.32     315.93    -90.2% 좋아짐
+TTFT p95        ms        6782.01     329.06    -95.1% 좋아짐
+응답 p95        s            7.55       1.09    -85.5% 좋아짐
+처리량          req/s        1.85       7.39   +299.2% 좋아짐
+토큰 처리량     tok/s      120.32     480.30   +299.2% 좋아짐
+
+[터미널(명령 프롬프트)]
+PS C:\Users\user> wsl --status
+기본 배포: Ubuntu-24.04      기본 버전: 2
+PS C:\Users\user> nvidia-smi --query-gpu=name,driver_version --format=csv
+name, driver_version
+NVIDIA GeForce RTX 4070, 566.36
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ mkdir -p ~/ai_serving/ch06/01_env && cd ~/ai_serving
+user@DESKTOP:~/ai_serving$ mkdir -p ch06/02_image ch06/03_llm \
+                              ch06/04_perf ch06/05_ops && ls ch06
+01_env  02_image  03_llm  04_perf  05_ops
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~/ai_serving$ python3 ch06/01_env/env_check.py
+============================================================
+ [ 통과 ] 파이썬 3.13 이상            3.13.1
+ [ 통과 ] 리눅스(WSL2) 커널           Linux 5.15.167.4-microsoft-standard-WSL2
+ [ 통과 ] 메모리 16GB 이상            31.3 GB
+ [ 통과 ] 디스크 여유 60GB 이상        412.8 GB
+ [ 통과 ] GPU 인식                 NVIDIA GeForce RTX 4070, 12282 MiB
+ 전체 7개 중 통과 7개
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ nvidia-smi | head -3
+| NVIDIA-SMI 566.36   Driver Version: 566.36   CUDA Version: 12.7 |
+user@DESKTOP:~$ ls /usr/lib/wsl/lib | head -4
+libcuda.so
+libcuda.so.1
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ wget https://developer.download.nvidia.com/compute/cuda/\
+repos/wsl-ubuntu/x86_64/cuda-keyring_1.1-1_all.deb
+user@DESKTOP:~$ sudo dpkg -i cuda-keyring_1.1-1_all.deb && sudo apt update
+user@DESKTOP:~$ sudo apt install -y cuda-toolkit-12-4
+user@DESKTOP:~$ echo 'export PATH=/usr/local/cuda-12.4/bin:$PATH' >> ~/.bashrc
+user@DESKTOP:~$ source ~/.bashrc && nvcc --version | tail -1
+Build cuda_12.4.r12.4/compiler.34097967_0
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ sudo apt install -y python3.13 python3.13-venv \
+                   python3-pip build-essential
+user@DESKTOP:~$ cd ~/ai_serving && python3.13 -m venv .venv
+user@DESKTOP:~/ai_serving$ source .venv/bin/activate
+(.venv) user@DESKTOP:~/ai_serving$ python --version && which pip
+Python 3.13.1
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving$ pip install torch==2.5.1 torchvision==0.20.1 \
+          --index-url https://download.pytorch.org/whl/cu124
+Successfully installed torch-2.5.1+cu124 torchvision-0.20.1+cu124
+(.venv) ...~/ai_serving$ pip install -r ch06/01_env/requirements.txt
+Successfully installed fastapi-0.115.6 uvicorn-0.34.0 pillow-11.0.0 ...
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving$ python ch06/01_env/gpu_env.py
+ torch 2.5.1+cu124 / CUDA 12.4
+ GPU 사용 가능 : True / 고른 장치 : cuda:0
+ 4096x4096 행렬곱 평균 7.3 ms ≈ 18.82 TFLOPS
+(GPU가 없는 컴퓨터에서 같은 명령을 실행하면)
+ GPU 사용 가능 : False / 고른 장치 : cpu
+ 4096x4096 행렬곱 평균 512.4 ms ≈ 0.27 TFLOPS
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ docker version --format "{{.Server.Version}}"
+27.4.0
+user@DESKTOP:~$ docker run --rm hello-world | head -2
+Unable to find image 'hello-world:latest' locally
+Hello from Docker!
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ docker run --rm --gpus all \
+              nvidia/cuda:12.4.1-base-ubuntu24.04 nvidia-smi | head -2
+(옵션을 빼고 실행하면)
+user@DESKTOP:~$ docker run --rm nvidia/cuda:12.4.1-base-ubuntu24.04 nvidia-smi
+Failed to initialize NVML: Unknown Error
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving$ python ch06/01_env/gpu_report.py
+=== GPU 상태 보고  2026-12-02 10:14:28 ===
+ [0] NVIDIA GeForce RTX 4070  드라이버 566.36
+     사용률  92.0% [#################.]  온도   71C  전력 138.4W
+     메모리  58.8% [###########.......]  7219/12282 MiB  판정 정상
+(GPU가 없는 컴퓨터에서)
+ GPU를 찾지 못했다. CPU 모드로 실습을 이어 간다.
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/02_image/app$ python cnn_model.py
+Downloading: "resnet18-f37072fd.pth" to ~/.cache/torch/hub/checkpoints/
+100%|█████████████████████████| 44.7M/44.7M [00:03<00:00, 14.1MB/s]
+장치 : cuda:0 / 라벨 수 : 1000
+  sea snake                0.0041
+  jigsaw puzzle            0.0033
+추론 시간 : 4.82 ms
+
+[터미널(명령 프롬프트)]
+(.venv) ...02_image/app$ python cnn_model.py
+장치 : cpu / 라벨 수 : 1000
+(GPU가 있는 컴퓨터에서 일부러 GPU를 숨기고 싶을 때)
+(.venv) ...02_image/app$ CUDA_VISIBLE_DEVICES="" python cnn_model.py
+장치 : cpu / 라벨 수 : 1000
+
+[터미널(명령 프롬프트)]
+(.venv) ...02_image/app$ python yolo_model.py
+Downloading https://github.com/ultralytics/assets/.../yolov8n.pt
+장치 : cuda:0 / 찾은 물체 : 3 개
+  person     0.91  [120.0, 80.0, 330.0, 420.0]
+  dog        0.84  [360.0, 150.0, 560.0, 430.0]
+  bicycle    0.47  [20.0, 260.0, 190.0, 450.0]
+
+[터미널(명령 프롬프트)]
+(.venv) ...02_image/app$ python preprocess.py
+원본 크기 : (640, 480) / 배열 모양 : (3, 224, 224) float32
+값 범위   : -0.029 ~ 1.699
+예외 확인 (사진이 아닌 파일) : 사진 파일로 읽을 수 없다.
+예외 확인 (8MB를 넘는 파일) : 파일이 너무 크다. 8MB까지만 받는다.
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/02_image$ uvicorn app.main:app \
+          --host 0.0.0.0 --port 8100 --app-dir app
+모델 적재 완료 9.8초
+(새 터미널에서) $ curl -s http://127.0.0.1:8100/healthz
+{"status":"ok","models":["cnn","yolo"],"device":"cuda:0"}
+
+[터미널(명령 프롬프트)]
+$ curl -s -X POST http://127.0.0.1:8100/api/v1/classify \
+       -F "file=@cat.jpg" | python -m json.tool
+{   "task": "classify", "model": "resnet18", "device": "cuda:0",
+    "filename": "cat.jpg", "image_size": [800, 600],
+    "top": [{"label": "tabby, tabby cat", "prob": 0.9312},
+            {"label": "tiger cat", "prob": 0.0411}],
+    "latency": {"preprocess_ms": 8.55, "infer_ms": 4.9, "total_ms": 13.6} }
+
+[터미널(명령 프롬프트)]
+$ echo "이건 사진이 아니다" > note.txt
+$ curl -s -X POST http://127.0.0.1:8100/api/v1/classify -F "file=@note.txt"
+{"detail":"사진 파일로 읽을 수 없다."}
+$ curl -s -X POST "http://127.0.0.1:8100/api/v1/detect?conf=0.4" \
+       -F "file=@street.jpg" | python -m json.tool | head -6
+{   "task": "detect", "model": "yolov8n", "count": 4, "objects": [
+      {"label": "person", "conf": 0.9104, "box": [120.0, 80.0, 330.0, 420.0]}]}
+
+[터미널(명령 프롬프트)]
+$ curl -s http://127.0.0.1:8100/openapi.json \
+    | python -c "import json,sys; d=json.load(sys.stdin); print(*d['paths'])"
+/healthz / /api/v1/classify /api/v1/detect
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving$ python ch06/03_llm/model_plan.py 12
+=== 쓸 수 있는 VRAM 12.0 GB 기준 모델 선정표 ===
+ Qwen2.5-1.5B-Instruct       1.5B        5.4GB        fp16
+ Qwen2.5-3B-Instruct         3.0B       10.2GB        fp16
+ Qwen2.5-7B-Instruct         7.0B       22.2GB        int8
+ Qwen2.5-14B-Instruct       14.0B       42.2GB        int4
+ 추천 : Qwen2.5-14B-Instruct (int4) — 24GB 이상이 필요하다
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving$ python ch06/03_llm/download_model.py
+내려받을 모델 : Qwen/Qwen2.5-1.5B-Instruct
+저장 위치 : /home/user/models  (여유 412.8 GB)
+model.safetensors: 100%|███████████| 3.09G/3.09G [02:41<00:00, 19.1MB/s]
+  model.safetensors                 2948.3 MB
+파일 7개, 전체 2.89 GB / 경로 /home/user/models/Qwen2.5-1.5B-Instruct
+
+[터미널(명령 프롬프트)]
+(.venv) ...$ python ch06/03_llm/download_model.py Qwen/Qwen2.5-0.5B-Instruct
+파일 7개, 전체 0.94 GB
+(저장 위치를 바꾸고 싶을 때)
+(.venv) ...$ MODEL_DIR=/mnt/d/models python ch06/03_llm/download_model.py
+저장 위치 : /mnt/d/models  (여유 820.5 GB)
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving$ pip install vllm==0.6.6
+Successfully installed vllm-0.6.6 xformers-0.0.28.post3 ray-2.40.0
+(.venv) ...~/ai_serving/ch06/03_llm$ chmod +x serve_vllm.sh && ./serve_vllm.sh
+모델 /home/user/models/Qwen2.5-1.5B-Instruct / 포트 8000 / GPU 사용률 0.85
+(새 터미널에서) $ curl -s http://127.0.0.1:8000/v1/models | head -c 90
+{"object":"list","data":[{"id":"Qwen2.5-1.5B-Instruct","object":"model"
+
+[터미널(명령 프롬프트)]
+(.venv) ...$ pip install "transformers[torch]" accelerate
+(.venv) ...$ python -c "
+from transformers import pipeline
+p = pipeline('text-generation', model='Qwen/Qwen2.5-0.5B-Instruct')
+print(p('한국의 수도는', max_new_tokens=20)[0]['generated_text'])"
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/03_llm$ uvicorn app.llm_gateway:app \
+          --host 0.0.0.0 --port 8200 --app-dir app
+$ curl -s http://127.0.0.1:8200/healthz
+{"status":"ok","upstream_alive":true}
+$ curl -s -X POST http://127.0.0.1:8200/v1/chat/completions -d '{"messages":
+    [{"role":"user","content":"GPU 서빙을 한 문장으로 설명해라"}]}' | tail -3
+  "content": "GPU 서빙이란 학습이 끝난 모델을 그래픽 처리 장치에 올려 두고
+   들어오는 요청마다 빠르게 답을 계산해 돌려주는 일이다."
+  "usage": {"prompt_tokens": 23, "completion_tokens": 54}
+
+[터미널(명령 프롬프트)]
+(화면에 나타나는 모습)
+나 : WSL2에서 GPU를 쓰려면 무엇이 필요한가
+AI : WSL2에서 GPU를 쓰려면 먼저 윈도우 쪽에 최신 NVIDIA 드라이버를
+     설치해야 한다. 리눅스 안에는 드라이버를 따로 설치하지 않는다.
+     그다음 CUDA를 지원하는 PyTorch를 설치하면 바로 쓸 수 있다.
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving$ pip install openai==1.59.3
+(.venv) ...~/ai_serving$ python ch06/03_llm/call_example.py
+TTFT는 요청을 보낸 뒤 첫 글자가 돌아올 때까지 걸린 시간을 뜻한다.
+사용자가 기다림을 느끼는 구간이라 응답 품질만큼 중요하게 본다.
+vLLM은 GPU 메모리를 쪽 단위로 나눠 써서 같은 카드로 더 많은 요청을
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/04_perf$ python gpu_monitor.py 30
+  2026-12-02T11:12:06  사용률   4.0%  메모리  58.8%  온도   48C
+  2026-12-02T11:12:12  사용률  88.0%  메모리  61.2%  온도   64C
+  2026-12-02T11:12:20  사용률  93.0%  메모리  61.5%  온도   71C
+  2026-12-02T11:12:31  사용률   6.0%  메모리  58.8%  온도   58C
+ 표본 30개  저장 logs/gpu_20261202_111206.csv  사용률 평균 55.0%  최대 93.0%
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/04_perf$ python bench_llm.py 10
+  [ 1/10] TTFT   612.4 ms  조각  128  TPS  44.82
+  [ 2/10] TTFT   418.1 ms  조각  128  TPS  47.31
+  ...
+  [10/10] TTFT   409.8 ms  조각  128  TPS  47.52
+ 성공 10건 / 실패 0건  TTFT 평균 431.2 ms  p95 612.4 ms  TPS 47.12
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/04_perf$ python sweep_tokens.py 5
+    출력길이     TTFT평균     TPS평균      전체시간
+      32      408.3ms      47.88       1.08초
+     128      415.6ms      47.12       3.13초
+     512      424.7ms      46.11      11.53초
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/04_perf$ python loadtest.py 8
+  동시    성공      초당요청     총TPS    TTFT평균  TTFT p95
+   1     8      0.72     46.3     421.5     448.0
+   4     8      2.51    160.6     531.8     604.5
+   8     8      3.84    245.8     792.4     988.1
+  16    16      4.02    257.3    1620.7    2284.6
+ 포화점 : 동시 8개  총 245.8 TPS  TTFT p95 988.1 ms
+
+[터미널(명령 프롬프트)]
+(.venv) ...~/ai_serving/ch06/04_perf$ python perf_report.py
+=== 성능 분석 보고서 요약 ===
+ [합격] TTFT p95 612.4 ms            1000 ms 이하
+ [합격] 생성 속도 47.12 TPS            30 TPS 이상
+ [미달] GPU 사용률 평균 55.0%          70% 이상
+         → 배치 크기를 올려 GPU를 더 바쁘게 한다
+ 보고서 파일 : reports/perf_20261202_1112.md
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~/ai_serving/ch06/05_ops$ mkdir -p models && cp -r ~/models/* models/
+user@DESKTOP:~/ai_serving/ch06/05_ops$ docker compose build
+[+] Building 412.6s (18/18) FINISHED
+user@DESKTOP:~/ai_serving/ch06/05_ops$ docker compose up -d && docker compose ps
+NAME        STATUS
+user@DESKTOP:~$ curl -s http://127.0.0.1:8100/healthz
+{"status":"ok","models":["cnn","yolo"],"device":"cuda:0"}
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ kubectl apply -f https://raw.githubusercontent.com/\
+NVIDIA/k8s-device-plugin/v0.17.0/deployments/static/nvidia-device-plugin.yml
+daemonset.apps/nvidia-device-plugin-daemonset created
+user@DESKTOP:~$ kubectl get nodes \
+  -o jsonpath="{.items[0].status.allocatable.nvidia\.com/gpu}"
+1
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~/ai_serving/ch06/05_ops$ kubectl apply -f k8s/image-serving.yaml
+namespace/ai-serving created
+user@DESKTOP:~$ kubectl -n ai-serving get pods -w
+image-serving-7c9f8d6b45-mn2xq   0/1     Pending   0     2s
+user@DESKTOP:~$ kubectl -n ai-serving port-forward svc/image-serving 8100:8100 &
+user@DESKTOP:~$ curl -s http://127.0.0.1:8100/healthz
+{"status":"ok","models":["cnn","yolo"],"device":"cuda:0"}
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~$ kubectl apply -f k8s/gpu-quota.yaml
+resourcequota/ai-serving-quota created   limitrange/ai-serving-limits created
+user@DESKTOP:~$ kubectl -n ai-serving describe quota ai-serving-quota
+requests.cpu             2     12
+requests.nvidia.com/gpu  1     2
+user@DESKTOP:~$ kubectl -n ai-serving run big --image=busybox \
+    --overrides='{...{"limits":{"nvidia.com/gpu":"2"}}}'
+Error from server (Forbidden): maximum gpu usage per Container is 1
+
+[터미널(명령 프롬프트)]
+user@DESKTOP:~/ai_serving/ch06/05_ops$ python ops_check.py
+=== AI 서빙 운영 점검 ===
+ [정상] 이미지 추론 API    200 11ms {"status":"ok","models":["cnn","yolo"]
+ [정상] LLM 게이트웨이     200 4ms {"status":"ok","upstream_alive":true}
+ [이상] vLLM 추론 서버    연결 실패 — [Errno 111] Connection refused
+ [정상] GPU 상태        사용률 7% 메모리 58.8% 온도 52C
+ 전체 5개 중 정상 4개   조치가 필요한 항목: vLLM 추론 서버
+
+[터미널(명령 프롬프트)]
+(1) 자동 재시작 확인 — 일부러 프로세스를 죽여 본다
+user@DESKTOP:~$ kubectl -n ai-serving exec deploy/image-serving -- pkill -f uvicorn
+user@DESKTOP:~$ kubectl -n ai-serving get pods
+NAME                             READY   STATUS    RESTARTS   AGE
+(2) 새 판 배포와 되돌리기
+user@DESKTOP:~$ kubectl -n ai-serving set image deploy/image-serving \
+    api=ai-serving/image-api:1.1.0
+user@DESKTOP:~$ kubectl -n ai-serving rollout undo deploy/image-serving
+deployment.apps/image-serving rolled back
+

@@ -1,0 +1,17 @@
+# vLLM 추론 서버(6.3절)를 담는 컨테이너
+FROM nvidia/cuda:12.4.1-runtime-ubuntu24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3.13 python3.13-venv python3-pip curl \
+    && rm -rf /var/lib/apt/lists/*
+ENV VENV=/opt/venv
+RUN python3.13 -m venv $VENV
+ENV PATH="$VENV/bin:$PATH"
+RUN pip install --no-cache-dir vllm==0.6.6
+RUN useradd -m -u 10002 llm && mkdir -p /models && chown -R llm:llm /models
+USER llm
+EXPOSE 8000
+# 모델 경로와 옵션은 실행할 때 args로 넘긴다
+ENTRYPOINT ["python", "-m", "vllm.entrypoints.openai.api_server",
+            "--host", "0.0.0.0", "--port", "8000"]
+CMD ["--model", "/models/Qwen2.5-1.5B-Instruct"]

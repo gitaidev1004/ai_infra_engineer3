@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>GPU 이미지 추론 테스트</title>
+<style>body{font-family:sans-serif;max-width:760px;margin:32px auto}
+pre{background:#11151c;color:#7ec16e;padding:14px;white-space:pre-wrap}</style>
+</head><body>
+  <h2>GPU 이미지 추론 테스트</h2>
+  <p><input type="file" id="file" accept="image/*"></p>
+  <p><label><input type="radio" name="task" value="classify" checked> 분류</label>
+     <label><input type="radio" name="task" value="detect"> 검출</label>
+     <button onclick="send()">추론 실행</button></p>
+  <pre id="out">여기에 결과가 나온다.</pre>
+  <script>
+    async function send() {
+      const f = document.getElementById("file").files[0];
+      const out = document.getElementById("out");
+      if (!f) { out.textContent = "사진을 먼저 고른다."; return; }
+      const task = document.querySelector('input[name="task"]:checked').value;
+      const form = new FormData();        // curl -F 와 같은 일을 한다
+      form.append("file", f);
+      const t0 = performance.now();
+      const res = await fetch("/api/v1/" + task, {method: "POST", body: form});
+      out.textContent = "왕복 " + (performance.now() - t0).toFixed(1)
+        + " ms\n\n" + JSON.stringify(await res.json(), null, 2);
+    }
+  </script>
+</body></html>

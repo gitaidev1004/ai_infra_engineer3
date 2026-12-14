@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Namespace
+metadata: { name: ai-serving }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: image-serving, namespace: ai-serving }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: image-serving }
+  template:
+    metadata:
+      labels: { app: image-serving }
+    spec:
+      runtimeClassName: nvidia
+      containers:
+        - name: api
+          image: ai-serving/image-api:1.0.0
+          ports: [{ containerPort: 8100 }]
+          resources:
+            requests: { cpu: "2", memory: 4Gi, nvidia.com/gpu: 1 }
+            limits:   { cpu: "4", memory: 8Gi, nvidia.com/gpu: 1 }
+          startupProbe:          # 모델을 올리는 동안 기다려 준다
+            httpGet: { path: /healthz, port: 8100 }
+            failureThreshold: 30
+            periodSeconds: 10
+          livenessProbe:         # 죽으면 다시 살린다
+            httpGet: { path: /healthz, port: 8100 }
+            periodSeconds: 20
+          readinessProbe:        # 준비 전에는 요청을 안 보낸다
+            httpGet: { path: /healthz, port: 8100 }
+            periodSeconds: 5
+          volumeMounts: [{ name: models, mountPath: /models }]
+      volumes:
+        - name: models
+          hostPath: { path: /srv/ai-serving/models, type: DirectoryOrCreate }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: image-serving, namespace: ai-serving }
+spec:
+  selector: { app: image-serving }
+  ports: [{ port: 8100, targetPort: 8100 }]

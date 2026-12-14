@@ -1,0 +1,41 @@
+<!-- 화면 뼈대는 index.html과 같고, 아래 ask() 함수만 다르다 -->
+<div id="log"></div>
+<p><input id="q" placeholder="물어볼 내용을 적는다">
+   <button onclick="ask()">보내기</button></p>
+<div id="stat">대기 중</div>
+<script>
+  const log = document.getElementById("log");
+  function line(t) {
+    const d = document.createElement("div");
+    d.textContent = t; log.appendChild(d); return d;
+  }
+  async function ask() {
+    const q = document.getElementById("q");
+    line("나 : " + q.value);
+    const target = line("AI : ");
+    const body = { messages: [{ role: "user", content: q.value }],
+                   max_tokens: 300, stream: true };
+    q.value = ""; const t0 = performance.now();
+    let first = null, tokens = 0, buf = "";
+    const res = await fetch("/v1/chat/completions", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body) });
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split("\n\n"); buf = parts.pop();  // 잘린 줄은 남긴다
+      for (const p of parts) {
+        const raw = p.startsWith("data: ") ? p.slice(6).trim() : "";
+        if (!raw || raw === "[DONE]") continue;
+        if (first === null) first = performance.now();
+        target.textContent += JSON.parse(raw).choices[0].delta.content || "";
+        tokens++;
+      }
+    }
+    const tps = (tokens / ((performance.now() - first) / 1000)).toFixed(1);
+    document.getElementById("stat").textContent =
+      `TTFT ${(first - t0).toFixed(0)} ms · ${tokens}조각 · ${tps} 조각/초`;
+  }
+</script>

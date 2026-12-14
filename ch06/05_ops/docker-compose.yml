@@ -1,0 +1,23 @@
+services:
+  image-api:
+    build: { context: ../.., dockerfile: ch06/05_ops/Dockerfile }
+    image: ai-serving/image-api:1.0.0
+    ports: ["8100:8100"]
+    volumes: ["./models:/models"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - { driver: nvidia, count: 1, capabilities: ["gpu"] }
+    restart: unless-stopped
+  llm-api:
+    build: { context: ../.., dockerfile: ch06/05_ops/Dockerfile.llm }
+    image: ai-serving/llm-api:1.0.0
+    ports: ["8000:8000"]
+    volumes: ["./models:/models:ro"]      # 읽기 전용으로 붙인다
+    deploy:
+      resources:
+        reservations:
+            devices:
+              - { driver: nvidia, count: 1, capabilities: ["gpu"] }
+    restart: unless-stopped
